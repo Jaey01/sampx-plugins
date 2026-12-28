@@ -11,7 +11,10 @@
 #include "util.h"
 #include "variants.h"
 
+#include <cstdio>
 #include <cstring>
+#include <set>
+#include <string>
 #include <vector>
 
 #define SX_EXPORT extern "C" __attribute__((visibility("default")))
@@ -20,6 +23,27 @@ namespace {
 
 bool g_ready = false;
 bool g_started = false;
+
+// diagnosa: catat library milik aplikasi yang sedang termuat
+void LogLoadedLibs() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    FILE* maps = std::fopen("/proc/self/maps", "r");
+    if (!maps) return;
+    std::set<std::string> seen;
+    char line[1024];
+    while (std::fgets(line, sizeof(line), maps)) {
+        const char* path = std::strchr(line, '/');
+        if (!path) continue;
+        std::string p(path);
+        while (!p.empty() && (p.back() == '\n' || p.back() == ' ')) p.pop_back();
+        if (p.compare(0, 6, "/data/") != 0) continue;
+        if (p.find(".so") == std::string::npos && p.find(".apk") == std::string::npos) continue;
+        if (seen.insert(p).second) sx::Log("loaded: %s", p.c_str());
+    }
+    std::fclose(maps);
+}
 
 void Start() {
     g_started = true;
@@ -56,7 +80,8 @@ SX_EXPORT int sampx_resa_init(const char* dataDir, const char* configPath) {
     sx::resa::SetPaths(dataDir, configPath);
     sx::Log("sampx resamp loaded (data %s)", dataDir ? dataDir : "?");
     if (!sx::gta::Init()) {
-        sx::Log("libGTASA.so not found, sampx disabled");
+        sx::Log("libGTASA.so not found, will retry");
+        LogLoadedLibs();
         return 0;
     }
     g_ready = true;
