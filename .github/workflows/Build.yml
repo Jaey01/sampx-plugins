@@ -1,0 +1,43 @@
+name: Build sampx.asi
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      PLUGIN_SDK_DIR: ${{ github.workspace }}\plugin-sdk
+    steps:
+      - name: Ambil source sampx
+        uses: actions/checkout@v4
+
+      - name: Ambil plugin-sdk
+        uses: actions/checkout@v4
+        with:
+          repository: DK22Pac/plugin-sdk
+          ref: 15f15b60bbf74c106e1b496ff92c98764abf4605
+          path: plugin-sdk
+
+      - name: Siapkan MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Buat project plugin-sdk
+        working-directory: plugin-sdk
+        run: .\tools\premake\premake5.exe vs2022 --file=tools\premake\premake5.lua
+
+      - name: Build Plugin.lib
+        run: msbuild "$env:PLUGIN_SDK_DIR\plugin_sa\Plugin_SA.vcxproj" /m /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143
+
+      - name: Konfigurasi sampx
+        run: cmake -S client -B client/build -A Win32 -DPLUGIN_SDK_DIR="$($env:PLUGIN_SDK_DIR -replace '\\','/')"
+
+      - name: Build sampx.asi
+        run: cmake --build client/build --config Release
+
+      - name: Simpan hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: sampx-asi
+          path: client/build/Release/sampx.asi
+          if-no-files-found: error
