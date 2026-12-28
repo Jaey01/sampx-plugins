@@ -1,0 +1,38 @@
+name: Build sampx Android
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Ambil source sampx
+        uses: actions/checkout@v4
+
+      - name: Build libsampx_resamp.so (ReSAMP, arm64)
+        run: |
+          cmake -S android -B android/build-resamp -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+            -DSAMPX_RESAMP=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build android/build-resamp
+
+      - name: Build sampx_http.so (plugin server Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-multilib
+          sh server/sampx_http/build_linux.sh
+
+      - name: Kumpulkan hasil
+        run: |
+          mkdir hasil
+          cp android/build-resamp/libsampx_resamp.so android/resamp/sampx.lua hasil/
+          cp server/sampx_http/sampx_http.so server/sampx_http/sampx_http.cfg hasil/
+
+      - name: Simpan hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: sampx-android
+          path: hasil
+          if-no-files-found: error
